@@ -233,52 +233,55 @@ task.spawn(function()
                 end
             end
 
-            -- FASE 4: TURBO BREAK & PLACE (STACKING)
+            -- FASE 4 BARU: LINEAR BREAK & PLACE (SEJAJAR)
             if getgenv().EnablePabrik then
-                WalkToGrid(getgenv().BreakPosX, getgenv().BreakPosY, true); task.wait(0.5)
-                local BreakTarget = Vector2.new(getgenv().BreakPosX - 1, getgenv().BreakPosY)
                 local MyHitbox = workspace:FindFirstChild("Hitbox") and workspace.Hitbox:FindFirstChild(LP.Name)
-
-                local Breaking = true
-                task.spawn(function()
-                    while Breaking and getgenv().EnablePabrik do
-                        RemoteBreak:FireServer(BreakTarget)
-                        task.wait(0.05) 
-                    end
-                end)
-
-                while getgenv().EnablePabrik do
+                
+                -- Matikan tabrakan karakter agar tidak tersangkut di dalam blok padat (kaca) saat meletakkan
+                if MyHitbox then MyHitbox.CanCollide = false end
+                
+                -- Langkah 1: Berjalan dari StartX ke EndX sambil meletakkan blok
+                WalkToGrid(getgenv().PabrikStartX, getgenv().BreakPosY, true); task.wait(0.5)
+                for x = getgenv().PabrikStartX, getgenv().PabrikEndX do
+                    if not getgenv().EnablePabrik then break end
+                    
                     local currentAmt = GetItemAmountByID(getgenv().SelectedBlock)
                     if currentAmt <= getgenv().BlockThreshold then break end
                     
                     local blockSlot = GetSlotByItemID(getgenv().SelectedBlock)
-                    if blockSlot then RemotePlace:FireServer(BreakTarget, blockSlot) end
+                    if not blockSlot then break end
                     
-                    task.wait(0.25)
+                    WalkToGrid(x, getgenv().BreakPosY, true); task.wait(0.1) 
                     
-                    if MyHitbox then
-                        local oldCF = MyHitbox.CFrame
-                        MyHitbox.CanCollide = false
-                        MyHitbox.CFrame = CFrame.new((getgenv().BreakPosX - 1) * 4.5, getgenv().BreakPosY * 4.5, oldCF.Position.Z)
-                        task.wait(0.05)
-                        MyHitbox.CFrame = oldCF
-                        MyHitbox.CanCollide = true
+                    local TGrid = Vector2.new(x, getgenv().BreakPosY)
+                    RemotePlace:FireServer(TGrid, blockSlot)
+                    task.wait(getgenv().PlaceDelay)
+                end
+
+                -- Langkah 2: Kembali ke StartX dan mulai menghancurkan blok yang baru diletakkan
+                WalkToGrid(getgenv().PabrikStartX, getgenv().BreakPosY, true); task.wait(0.5)
+                for x = getgenv().PabrikStartX, getgenv().PabrikEndX do
+                    if not getgenv().EnablePabrik then break end
+                    WalkToGrid(x, getgenv().BreakPosY, true); task.wait(0.1) 
+                    
+                    local TGrid = Vector2.new(x, getgenv().BreakPosY)
+                    for hit = 1, getgenv().HitCount do 
+                        RemoteBreak:FireServer(TGrid)
+                        task.wait(getgenv().BreakDelay) 
                     end
-                    task.wait(0.05)
+                    task.wait(0.1) 
                 end
                 
-                if getgenv().EnablePabrik then task.wait(2.5) end
-                Breaking = false 
-                
-                task.wait(0.2)
-                if MyHitbox then
-                    local oldCF = MyHitbox.CFrame
-                    MyHitbox.CanCollide = false
-                    MyHitbox.CFrame = CFrame.new((getgenv().BreakPosX - 1) * 4.5, getgenv().BreakPosY * 4.5, oldCF.Position.Z)
-                    task.wait(0.2)
-                    MyHitbox.CFrame = oldCF
-                    MyHitbox.CanCollide = true
+                -- Langkah 3: Sapu Bersih untuk memastikan semua drop-an terambil
+                if getgenv().EnablePabrik then
+                    local moveDirection = (getgenv().PabrikEndX >= getgenv().PabrikStartX) and 1 or -1
+                    local sweepPosX = getgenv().PabrikEndX + moveDirection
+                    WalkToGrid(sweepPosX, getgenv().BreakPosY, true)
+                    task.wait(0.6)
                 end
+                
+                -- Nyalakan kembali tabrakan karakter
+                if MyHitbox then MyHitbox.CanCollide = true end
             end
 
             -- FASE 5: AUTO DROP & REFILL (SMART STORAGE)
